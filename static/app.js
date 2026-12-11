@@ -211,6 +211,8 @@ async function pitchShiftOnly() {
             
             createTrackCard('original', data.key, data.bpm);
             hideLoading();
+        } else {
+            throw new Error(data.error || 'Unknown error');
         }
     } catch (error) {
         alert('Processing failed: ' + error.message);
@@ -242,6 +244,8 @@ async function separateVocals() {
             createTrackCard('instrumental', data.instrumental_key);
             createTrackCard('vocals', data.vocals_key);
             hideLoading();
+        } else {
+            throw new Error(data.error || 'Unknown error');
         }
     } catch (error) {
         alert('Separation failed: ' + error.message);

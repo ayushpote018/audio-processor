@@ -95,7 +95,7 @@ def detect_key(audio_path):
 def detect_bpm(audio_path):
     y, sr = librosa.load(str(audio_path), duration=30)
     tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-    return float(tempo)
+    return float(np.atleast_1d(tempo)[0])
 
 def get_waveform_data(audio_path, samples=1000):
     y, sr = librosa.load(str(audio_path), sr=None, mono=True)
@@ -201,6 +201,8 @@ def change_bpm(input_path, output_path, target_bpm):
     else:
         tempo, _ = librosa.beat.beat_track(y=y[0], sr=sr)
     
+    tempo = float(np.atleast_1d(tempo)[0])
+
     # Calculate rate
     rate = target_bpm / tempo
     
