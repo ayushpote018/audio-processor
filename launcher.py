@@ -8,6 +8,7 @@ Audio Processor launcher (standard library only).
 """
 import hashlib
 import os
+import signal
 import subprocess
 import sys
 import venv
@@ -47,17 +48,41 @@ def main():
     ensure_environment()
 
     env = os.environ.copy()
+    env["AP_LAUNCHER"] = "1"
     first_start = True
-    while True:
-        if not first_start:
-            env["AP_NO_BROWSER"] = "1"  # the open page reloads itself after an update
-        first_start = False
-        code = subprocess.call([str(venv_python()), "app.py"], env=env)
-        if code == UPDATE_EXIT_CODE:
-            print("Update installed. Restarting...")
-            ensure_environment()  # picks up any new dependencies
-            continue
-        sys.exit(code)
+    child = None
+
+    def stop_child(*_):
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+
+    def on_signal(signum, _frame):
+        stop_child()
+        sys.exit(0)
+
+    # Window closed (SIGHUP) or killed (SIGTERM): shut the app down too
+    for name in ("SIGHUP", "SIGTERM"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), on_signal)
+
+    try:
+        while True:
+            if not first_start:
+                env["AP_NO_BROWSER"] = "1"  # the open page reloads itself after an update
+            first_start = False
+            child = subprocess.Popen([str(venv_python()), "app.py"], env=env)
+            code = child.wait()
+            if code == UPDATE_EXIT_CODE:
+                print("Update installed. Restarting...")
+                ensure_environment()  # picks up any new dependencies
+                continue
+            sys.exit(code)
+    finally:
+        stop_child()
 
 
 if __name__ == "__main__":

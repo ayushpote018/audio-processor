@@ -591,7 +591,33 @@ def api_update_apply():
     return jsonify({'success': True})
 
 
+def _port_in_use():
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(('127.0.0.1', PORT)) == 0
+
+
+def _exit_when_parent_dies():
+    """Safety net: if the launcher disappears (terminal closed), don't linger as an orphan."""
+    parent = os.getppid()
+
+    def watch():
+        while True:
+            time.sleep(2)
+            if os.getppid() != parent:
+                os._exit(0)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 if __name__ == '__main__':
+    if _port_in_use():
+        print(f'Audio Processor is already running on port {PORT}. Opening it in your browser.')
+        webbrowser.open(f'http://localhost:{PORT}')
+        sys.exit(0)
+    if os.name != 'nt' and os.environ.get('AP_LAUNCHER'):
+        _exit_when_parent_dies()
     cleanup_old_files()
     if not os.environ.get('AP_NO_BROWSER'):
         threading.Timer(1.5, lambda: webbrowser.open(f'http://localhost:{PORT}')).start()
