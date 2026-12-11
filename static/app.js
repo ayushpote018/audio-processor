@@ -57,7 +57,18 @@ fileInput.addEventListener('change', (e) => {
     }
 });
 
+function clearTracks() {
+    Object.values(activeAudios).forEach(a => { a.pause(); a.removeAttribute('src'); a.load(); });
+    activeAudios = {};
+    const trackSection = document.getElementById('trackSection');
+    trackSection.innerHTML = '';
+    trackSection.style.display = 'none';
+    currentOriginalSemitones = currentInstrumentalSemitones = currentVocalsSemitones = 0;
+    currentOriginalSpeed = currentInstrumentalSpeed = currentVocalsSpeed = 1.0;
+}
+
 async function handleFile(file) {
+    clearTracks();
     document.getElementById('fileName').textContent = `📁 ${file.name}`;
     document.getElementById('uploadProgress').style.display = 'block';
     
@@ -191,6 +202,7 @@ async function pitchShiftOnly() {
         
         const data = await response.json();
         if (data.success) {
+            clearTracks();
             sessionId = data.session_id;
             originalKey = data.key;
             currentOriginalBPM = data.bpm;
@@ -217,10 +229,14 @@ async function separateVocals() {
         
         const data = await response.json();
         if (data.success) {
+            clearTracks();
             sessionId = data.session_id;
+            originalKey = data.original_key;
+            currentOriginalBPM = data.original_bpm;
             instrumentalOriginalKey = data.instrumental_key;
             vocalsOriginalKey = data.vocals_key;
             
+            createTrackCard('original', data.original_key, data.original_bpm);
             createTrackCard('instrumental', data.instrumental_key);
             createTrackCard('vocals', data.vocals_key);
             hideLoading();
@@ -271,11 +287,15 @@ function createTrackCard(trackType, key, bpm = null) {
                         <span>Pitch Shift</span>
                         <span class="slider-value" id="${trackType}Semitone">0</span>
                     </div>
-                    <input type="range" id="${trackType}Slider" min="-12" max="12" value="0" step="1">
+                    <input type="range" id="${trackType}Slider" min="-24" max="24" value="0" step="1">
                 </div>
                 
                 <div class="key-grid">
-                    ${keys.map(k => `<button class="key-btn" onclick="setTargetKey('${trackType}', '${k}')">${k}</button>`).join('')}
+                    ${[-1, 0, 1].map(oct => keys.map((k, i) => {
+                        const pos = oct * 12 + i;
+                        const cls = 'key-btn' + (oct !== 0 ? ' octave-extra' : '') + (i === 0 && oct !== -1 ? ' octave-start' : '');
+                        return `<button class="${cls}" data-pos="${pos}" data-key="${k}" onclick="setTargetKey('${trackType}', ${pos})">${k}</button>`;
+                    }).join('')).join('')}
                 </div>
                 
                 <div class="slider-group" style="margin-top:30px;">
@@ -343,6 +363,16 @@ function createTrackCard(trackType, key, bpm = null) {
     
     // Set up sliders
     setupSliders(trackType);
+
+    // Highlight the track's original key on the scale
+    updateActiveKeyButton(trackType, keys.indexOf(key));
+
+    // Center the scale on the track's original key
+    const keyGrid = document.querySelector(`#${trackType}Track .key-grid`);
+    const originalBtn = keyGrid.querySelector(`.key-btn[data-pos="${keys.indexOf(key)}"]`);
+    if (originalBtn) {
+        keyGrid.scrollLeft = originalBtn.offsetLeft - (keyGrid.clientWidth - originalBtn.offsetWidth) / 2;
+    }
 }
 
 function setupSliders(trackType) {
@@ -433,18 +463,14 @@ async function pitchShift(trackType, semitones) {
     }
 }
 
-function setTargetKey(trackType, targetKey) {
+function setTargetKey(trackType, targetPos) {
     let originalKeyValue;
     if (trackType === 'original') originalKeyValue = originalKey;
     else if (trackType === 'instrumental') originalKeyValue = instrumentalOriginalKey;
     else originalKeyValue = vocalsOriginalKey;
 
     const originalIndex = keys.indexOf(originalKeyValue);
-    const targetIndex = keys.indexOf(targetKey);
-    
-    let semitones = targetIndex - originalIndex;
-    if (semitones > 6) semitones -= 12;
-    if (semitones < -6) semitones += 12;
+    const semitones = targetPos - originalIndex;
 
     const slider = document.getElementById(`${trackType}Slider`);
     slider.value = semitones;
@@ -456,20 +482,17 @@ function setTargetKey(trackType, targetKey) {
     document.getElementById(`${trackType}Semitone`).textContent = 
         semitones > 0 ? `+${semitones}` : semitones;
     
-    updateActiveKeyButton(trackType, targetKey);
+    updateActiveKeyButton(trackType, targetPos);
     pitchShift(trackType, semitones);
 }
 
-function updateActiveKeyButton(trackType, activeKey) {
+function updateActiveKeyButton(trackType, activePos) {
     const trackCard = document.getElementById(`${trackType}Track`);
     if (!trackCard) return;
     
     const buttons = trackCard.querySelectorAll('.key-btn');
     buttons.forEach(btn => {
-        btn.classList.remove('active');
-        if (btn.textContent.trim() === activeKey) {
-            btn.classList.add('active');
-        }
+        btn.classList.toggle('active', parseInt(btn.dataset.pos) === activePos);
     });
 }
 

@@ -391,13 +391,15 @@
         }
         
         .key-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+            display: flex;
             gap: 10px;
             margin: 20px 0;
+            overflow-x: auto;
+            padding: 6px 4px 12px;
         }
         
         .key-btn {
+            flex: 0 0 70px;
             padding: 12px;
             border: 2px solid #cbd5e0;
             border-radius: 10px;
@@ -407,6 +409,14 @@
             cursor: pointer;
             transition: all 0.3s;
             text-align: center;
+        }
+        
+        .key-btn.octave-extra {
+            background: #f1f3f5;
+        }
+        
+        .key-btn.octave-start {
+            margin-left: 10px;
         }
         
         .key-btn:hover {

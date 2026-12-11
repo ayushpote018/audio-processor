@@ -250,12 +250,19 @@ def separate():
     try:
         session_id, instrumental_path, vocals_path = separate_vocals(input_path, PROCESSED_FOLDER)
         
+        original_file = PROCESSED_FOLDER / session_id / 'original.mp3'
+        shutil.copy(str(input_path), str(original_file))
+        
+        original_key = detect_key(original_file)
+        original_bpm = detect_bpm(original_file)
         instrumental_key = detect_key(instrumental_path)
         vocals_key = detect_key(vocals_path)
         
         return jsonify({
             'success': True,
             'session_id': session_id,
+            'original_key': original_key,
+            'original_bpm': round(original_bpm, 1),
             'instrumental_key': instrumental_key,
             'vocals_key': vocals_key
         })
