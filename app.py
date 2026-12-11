@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import time
 from flask import Flask, request, jsonify, send_file, render_template
 from flask_cors import CORS
 from pathlib import Path
@@ -12,14 +13,69 @@ import uuid
 import shutil
 import json
 import re
+import sys
+import ssl
+import tempfile
+import threading
+import webbrowser
+import zipfile
+import urllib.request
 
 app = Flask(__name__)
 CORS(app)
 
-UPLOAD_FOLDER = Path('uploads')
-PROCESSED_FOLDER = Path('processed')
+BASE_DIR = Path(__file__).resolve().parent
+UPLOAD_FOLDER = BASE_DIR / 'uploads'
+PROCESSED_FOLDER = BASE_DIR / 'processed'
 UPLOAD_FOLDER.mkdir(exist_ok=True)
 PROCESSED_FOLDER.mkdir(exist_ok=True)
+
+PORT = 5555
+GITHUB_REPO = 'ayushpote018/audio-processor'
+GITHUB_BRANCH = 'main'
+UPDATE_EXIT_CODE = 42  # the launcher restarts the app when it sees this code
+
+
+def read_version():
+    try:
+        return (BASE_DIR / 'VERSION').read_text().strip()
+    except OSError:
+        return '0.0.0'
+
+
+def ensure_ffmpeg():
+    """Make sure an `ffmpeg` executable is on PATH (uses the pip-bundled one if none is installed)."""
+    if shutil.which('ffmpeg'):
+        return
+    try:
+        import imageio_ffmpeg
+        bundled = Path(imageio_ffmpeg.get_ffmpeg_exe())
+    except Exception:
+        return  # no ffmpeg available; ffmpeg calls will fail with a clear error
+    bin_dir = BASE_DIR / 'bin'
+    bin_dir.mkdir(exist_ok=True)
+    target = bin_dir / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
+    if not target.exists():
+        shutil.copy2(str(bundled), str(target))
+        target.chmod(0o755)
+    os.environ['PATH'] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+
+
+ensure_ffmpeg()
+
+
+def cleanup_old_files(max_age_days=7):
+    """Delete uploads/processed sessions older than max_age_days so disk usage doesn't grow forever."""
+    cutoff = time.time() - max_age_days * 86400
+    for folder in (UPLOAD_FOLDER, PROCESSED_FOLDER):
+        for item in folder.iterdir():
+            if item.name.startswith('.'):
+                continue
+            try:
+                if item.stat().st_mtime < cutoff:
+                    shutil.rmtree(item) if item.is_dir() else item.unlink()
+            except OSError:
+                pass
 
 app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024
 
@@ -53,10 +109,8 @@ def separate_vocals(input_path, output_dir):
     session_dir = output_dir / session_id
     session_dir.mkdir(exist_ok=True)
     
-    demucs_path = Path.home() / "Library" / "Python" / "3.9" / "bin" / "demucs"
-    
     cmd = [
-        str(demucs_path),
+        sys.executable, "-m", "demucs",
         "--two-stems=vocals",
         "--mp3",
         "--mp3-bitrate", "320",
@@ -65,7 +119,6 @@ def separate_vocals(input_path, output_dir):
     ]
     
     env = os.environ.copy()
-    env["PATH"] = f"/opt/homebrew/bin:{env.get('PATH', '')}"
     
     subprocess.run(cmd, check=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     
@@ -110,10 +163,9 @@ def pitch_shift_file(input_path, semitones, output_path, speed=1.0):
     sf.write(str(temp_wav), y_shifted.T, sr)
     
     env = os.environ.copy()
-    env["PATH"] = f"/opt/homebrew/bin:{env.get('PATH', '')}"
     
     cmd = [
-        "/opt/homebrew/bin/ffmpeg",
+        "ffmpeg",
         "-i", str(temp_wav),
         "-codec:a", "libmp3lame",
         "-b:a", "320k",
@@ -126,10 +178,9 @@ def pitch_shift_file(input_path, semitones, output_path, speed=1.0):
 
 def trim_audio(input_path, output_path, start_time, end_time):
     env = os.environ.copy()
-    env["PATH"] = f"/opt/homebrew/bin:{env.get('PATH', '')}"
     
     cmd = [
-        "/opt/homebrew/bin/ffmpeg",
+        "ffmpeg",
         "-i", str(input_path),
         "-ss", str(start_time),
         "-to", str(end_time),
@@ -167,10 +218,9 @@ def change_bpm(input_path, output_path, target_bpm):
     sf.write(str(temp_wav), y_stretched.T, sr)
     
     env = os.environ.copy()
-    env["PATH"] = f"/opt/homebrew/bin:{env.get('PATH', '')}"
     
     cmd = [
-        "/opt/homebrew/bin/ffmpeg",
+        "ffmpeg",
         "-i", str(temp_wav),
         "-codec:a", "libmp3lame",
         "-b:a", "320k",
@@ -421,7 +471,6 @@ def download(session_id, track_type, semitones, speed, format):
     # Apply speed change or format conversion for download
     try:
         env = os.environ.copy()
-        env["PATH"] = f"/opt/homebrew/bin:{env.get('PATH', '')}"
         
         if speed_float != 1.0:
             # Apply speed change first
@@ -439,7 +488,7 @@ def download(session_id, track_type, semitones, speed, format):
             if format == 'ogg':
                 codec = format_map[format]
                 cmd = [
-                    "/opt/homebrew/bin/ffmpeg",
+                    "ffmpeg",
                     "-i", str(source_path),
                     "-codec:a", codec,
                     "-q:a", "5",
@@ -448,7 +497,7 @@ def download(session_id, track_type, semitones, speed, format):
                 ]
             else:
                 cmd = [
-                    "/opt/homebrew/bin/ffmpeg",
+                    "ffmpeg",
                     "-i", str(source_path),
                     "-y",
                     str(final_path)
@@ -462,5 +511,87 @@ def download(session_id, track_type, semitones, speed, format):
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+# ---------------------------------------------------------------------------
+# Updates (pull latest code from GitHub, then exit so the launcher restarts us)
+# ---------------------------------------------------------------------------
+UPDATE_SKIP = {'uploads', 'processed', 'venv', 'bin', '.git', '__pycache__', '.DS_Store'}
+
+
+def _http_get(url, timeout=20):
+    try:
+        import certifi
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        ctx = ssl.create_default_context()
+    req = urllib.request.Request(url, headers={'User-Agent': 'audio-processor-updater'})
+    return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+
+
+def _version_tuple(v):
+    return tuple(int(p) if p.isdigit() else 0 for p in re.split(r'[.\-]', v.strip()))
+
+
+def fetch_latest_version():
+    url = f'https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/VERSION'
+    with _http_get(url) as resp:
+        return resp.read().decode().strip()
+
+
+@app.route('/api/version')
+def api_version():
+    return jsonify({'version': read_version()})
+
+
+@app.route('/api/update/check')
+def api_update_check():
+    current = read_version()
+    try:
+        latest = fetch_latest_version()
+    except Exception as e:
+        return jsonify({'current': current, 'update_available': False, 'error': str(e)})
+    return jsonify({
+        'current': current,
+        'latest': latest,
+        'update_available': _version_tuple(latest) > _version_tuple(current),
+    })
+
+
+@app.route('/api/update/apply', methods=['POST'])
+def api_update_apply():
+    if (BASE_DIR / '.git').exists():
+        return jsonify({'error': 'This is a development checkout (.git present). Update it with git pull.'}), 400
+    try:
+        zip_url = f'https://github.com/{GITHUB_REPO}/archive/refs/heads/{GITHUB_BRANCH}.zip'
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = Path(tmp) / 'update.zip'
+            with _http_get(zip_url, timeout=120) as resp, open(zip_path, 'wb') as f:
+                shutil.copyfileobj(resp, f)
+            with zipfile.ZipFile(zip_path) as z:
+                z.extractall(tmp)
+            roots = [p for p in Path(tmp).iterdir() if p.is_dir()]
+            if not roots:
+                return jsonify({'error': 'Downloaded update was empty'}), 500
+            src_root = roots[0]
+            for src in src_root.iterdir():
+                if src.name in UPDATE_SKIP:
+                    continue
+                dst = BASE_DIR / src.name
+                if src.is_dir():
+                    if dst.exists():
+                        shutil.rmtree(dst)
+                    shutil.copytree(src, dst)
+                else:
+                    shutil.copy2(src, dst)
+    except Exception as e:
+        return jsonify({'error': f'Update failed: {e}'}), 500
+    # Exit after the response is sent; launcher.py sees this code and restarts the app.
+    threading.Timer(1.0, lambda: os._exit(UPDATE_EXIT_CODE)).start()
+    return jsonify({'success': True})
+
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5555, use_reloader=False)
+    cleanup_old_files()
+    if not os.environ.get('AP_NO_BROWSER'):
+        threading.Timer(1.5, lambda: webbrowser.open(f'http://localhost:{PORT}')).start()
+    # 127.0.0.1: only this computer can reach the app
+    app.run(host='127.0.0.1', port=PORT, use_reloader=False)

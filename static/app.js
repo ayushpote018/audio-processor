@@ -635,3 +635,51 @@ function simulateProgress() {
         }
     }, 800);
 }
+
+// ---- Updates ----
+async function checkForUpdate() {
+    try {
+        const res = await fetch('/api/update/check');
+        const data = await res.json();
+        document.getElementById('versionLabel').textContent = `Version ${data.current}`;
+        if (data.update_available) {
+            document.getElementById('updateText').textContent =
+                `Update available: v${data.latest} (you have v${data.current})`;
+            document.getElementById('updateBanner').style.display = 'flex';
+        }
+    } catch (e) {
+        // Offline or GitHub unreachable: stay silent
+    }
+}
+
+async function applyUpdate() {
+    const btn = document.getElementById('updateBtn');
+    btn.disabled = true;
+    btn.textContent = 'Updating...';
+    try {
+        const res = await fetch('/api/update/apply', { method: 'POST' });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Update failed');
+    } catch (e) {
+        alert(e.message);
+        btn.disabled = false;
+        btn.textContent = 'Update now';
+        return;
+    }
+    document.getElementById('updateText').textContent = 'Installing update, restarting... (can take a few minutes)';
+    // Wait for the server to go down and come back, then reload
+    let wentDown = false;
+    const poll = setInterval(async () => {
+        try {
+            await fetch('/api/version', { cache: 'no-store' });
+            if (wentDown) {
+                clearInterval(poll);
+                location.reload();
+            }
+        } catch (e) {
+            wentDown = true;
+        }
+    }, 2000);
+}
+
+checkForUpdate();

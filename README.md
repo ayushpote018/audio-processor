@@ -23,25 +23,9 @@ A professional web-based audio processing application with AI-powered vocal sepa
 
 ## 🚀 Quick Start
 
-### Installation
+See [SETUP.md](SETUP.md): double-click `Start Audio Processor.command` (Mac) or `Start Audio Processor.bat` (Windows).
 
-1. **Install Dependencies**
-   ```bash
-   pip3 install -r requirements.txt
-   brew install ffmpeg
-   ```
-
-2. **Run the Application**
-   ```bash
-   ./START.sh
-   ```
-   Or manually:
-   ```bash
-   python3 app.py
-   ```
-
-3. **Open Browser**
-   Navigate to: http://localhost:5555
+The browser opens automatically at http://localhost:5555.
 
 ## 📖 Usage Guide
 

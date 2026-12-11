@@ -620,10 +620,33 @@
                 width: 100%;
             }
         }
+        .update-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            background: #fff8e1;
+            border: 2px solid #ffc107;
+            border-radius: 12px;
+            padding: 12px 20px;
+            margin-bottom: 20px;
+            font-weight: 600;
+            color: #5d4037;
+        }
+        .version-label {
+            text-align: center;
+            color: rgba(255,255,255,0.7);
+            font-size: 0.8em;
+            margin-top: 20px;
+        }
     </style>
 </head>
 <body>
     <div class="container">
+        <div class="update-banner" id="updateBanner">
+            <span id="updateText">A new version is available.</span>
+            <button class="btn btn-primary" id="updateBtn" onclick="applyUpdate()">Update now</button>
+        </div>
         <header>
             <h1>🎵 Audio Processor Pro</h1>
             <p class="subtitle">Professional Audio Separation • Pitch Shifting • BPM Control</p>
@@ -667,6 +690,7 @@
         <div class="track-section" id="trackSection">
             <!-- Track cards will be inserted here -->
         </div>
+        <div class="version-label" id="versionLabel"></div>
     </div>
     
     <div class="loading-overlay" id="loadingOverlay">
