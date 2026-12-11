@@ -11,6 +11,7 @@ from werkzeug.utils import secure_filename
 import uuid
 import shutil
 import json
+import re
 
 app = Flask(__name__)
 CORS(app)
@@ -390,6 +391,11 @@ def download(session_id, track_type, semitones, speed, format):
     semitones_int = int(float(semitones))
     speed_float = float(speed)
     
+    # Descriptive download name supplied by the client; strip characters unsafe in filenames
+    base_name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '', request.args.get('name', '')).strip(' .')
+    if not base_name:
+        base_name = f"{track_type}_processed"
+    
     session_dir = PROCESSED_FOLDER / session_id
     
     # Generate unique filename with speed
@@ -398,7 +404,7 @@ def download(session_id, track_type, semitones, speed, format):
     
     # If already generated, return it
     if final_path.exists():
-        return send_file(str(final_path), as_attachment=True, download_name=f"{track_type}_processed.{format}")
+        return send_file(str(final_path), as_attachment=True, download_name=f"{base_name}.{format}")
     
     # Find source file (pitched or original)
     source_path = session_dir / f"{track_type}_shifted_{semitones_int}.mp3"
@@ -410,7 +416,7 @@ def download(session_id, track_type, semitones, speed, format):
     
     # If speed is 1.0 and format is mp3, just return the pitched file
     if speed_float == 1.0 and format == 'mp3':
-        return send_file(str(source_path), as_attachment=True, download_name=f"{track_type}_processed.mp3")
+        return send_file(str(source_path), as_attachment=True, download_name=f"{base_name}.mp3")
     
     # Apply speed change or format conversion for download
     try:
@@ -452,7 +458,7 @@ def download(session_id, track_type, semitones, speed, format):
         
         return send_file(str(final_path if final_path.exists() else source_path), 
                         as_attachment=True, 
-                        download_name=f"{track_type}_processed.{format}")
+                        download_name=f"{base_name}.{format}")
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

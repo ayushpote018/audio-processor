@@ -15,6 +15,7 @@ let currentInstrumentalBPM = null;
 let currentVocalsBPM = null;
 let activeAudios = {};
 let selectedFormat = 'mp3';
+let songName = 'track';
 
 const keys = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -69,6 +70,7 @@ function clearTracks() {
 
 async function handleFile(file) {
     clearTracks();
+    songName = file.name.replace(/\.[^.]+$/, '');
     document.getElementById('fileName').textContent = `📁 ${file.name}`;
     document.getElementById('uploadProgress').style.display = 'block';
     
@@ -587,7 +589,21 @@ function downloadTrack(trackType) {
         speed = currentVocalsSpeed;
     }
     
-    window.location.href = `/download/${sessionId}/${trackType}/${semitones}/${speed}/${selectedFormat}`;
+    let originalKeyValue;
+    if (trackType === 'original') originalKeyValue = originalKey;
+    else if (trackType === 'instrumental') originalKeyValue = instrumentalOriginalKey;
+    else originalKeyValue = vocalsOriginalKey;
+    
+    // Build a descriptive file name: <song>[_instrumental|_vocals][_key_X][_speed_Nx]
+    let name = songName;
+    if (trackType !== 'original') name += `_${trackType}`;
+    if (semitones !== 0 && keys.indexOf(originalKeyValue) !== -1) {
+        const targetIndex = (((keys.indexOf(originalKeyValue) + semitones) % 12) + 12) % 12;
+        name += `_key_${keys[targetIndex]}`;
+    }
+    if (speed !== 1) name += `_speed_${parseFloat(speed.toFixed(2))}x`;
+    
+    window.location.href = `/download/${sessionId}/${trackType}/${semitones}/${speed}/${selectedFormat}?name=${encodeURIComponent(name)}`;
 }
 
 function resetAll() {
