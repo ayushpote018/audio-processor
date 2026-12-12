@@ -104,26 +104,37 @@ def get_waveform_data(audio_path, samples=1000):
     y_downsampled = y[::hop_length][:samples]
     return y_downsampled.tolist(), float(librosa.get_duration(y=y, sr=sr))
 
-def separate_vocals(input_path, output_dir):
-    session_id = str(uuid.uuid4())
-    session_dir = output_dir / session_id
-    session_dir.mkdir(exist_ok=True)
-    
+def run_demucs(input_path, session_dir, model, extra_args=()):
+    """Run Demucs; returns the folder holding the separated tracks. Raises with Demucs' error text on failure."""
     cmd = [
         sys.executable, "-m", "demucs",
-        "--two-stems=vocals",
+        "-n", model,
+        *extra_args,
         "--mp3",
         "--mp3-bitrate", "320",
         "-o", str(session_dir),
         str(input_path)
     ]
-    
     env = os.environ.copy()
+    try:
+        # Model download happens inside Demucs; python.org builds on macOS lack system CA certs
+        import certifi
+        env.setdefault('SSL_CERT_FILE', certifi.where())
+    except ImportError:
+        pass
+    result = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        tail = (result.stderr or '').strip().splitlines()[-3:]
+        raise RuntimeError('Demucs failed: ' + ' | '.join(tail))
+    return session_dir / model / Path(input_path).stem
+
+def separate_vocals(input_path, output_dir):
+    session_id = str(uuid.uuid4())
+    session_dir = output_dir / session_id
+    session_dir.mkdir(exist_ok=True)
     
-    subprocess.run(cmd, check=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    
-    base_name = Path(input_path).stem
-    separated_folder = session_dir / "htdemucs" / base_name
+    separated_folder = run_demucs(input_path, session_dir, "htdemucs", ["--two-stems=vocals"])
     
     instrumental_path = session_dir / "instrumental.mp3"
     vocals_path = session_dir / "vocals.mp3"
@@ -134,6 +145,23 @@ def separate_vocals(input_path, output_dir):
     shutil.rmtree(session_dir / "htdemucs")
     
     return session_id, instrumental_path, vocals_path
+
+STEM_NAMES = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other']
+
+def separate_stems(input_path, output_dir):
+    """6-source separation (vocals, drums, bass, guitar, piano, other) with htdemucs_6s."""
+    session_id = str(uuid.uuid4())
+    session_dir = output_dir / session_id
+    session_dir.mkdir(exist_ok=True)
+    
+    separated_folder = run_demucs(input_path, session_dir, "htdemucs_6s")
+    
+    for stem in STEM_NAMES:
+        shutil.move(str(separated_folder / f"{stem}.mp3"), str(session_dir / f"{stem}.mp3"))
+    
+    shutil.rmtree(session_dir / "htdemucs_6s")
+    
+    return session_id
 
 def pitch_shift_file(input_path, semitones, output_path, speed=1.0):
     y, sr = librosa.load(str(input_path), sr=None, mono=False)
@@ -318,6 +346,37 @@ def separate():
             'original_bpm': round(original_bpm, 1),
             'instrumental_key': instrumental_key,
             'vocals_key': vocals_key
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/separate-stems', methods=['POST'])
+def separate_stems_route():
+    data = request.json
+    file_id = data.get('file_id')
+    
+    upload_files = list(UPLOAD_FOLDER.glob(f"{file_id}_*"))
+    if not upload_files:
+        return jsonify({'error': 'File not found'}), 404
+    
+    input_path = upload_files[0]
+    
+    try:
+        session_id = separate_stems(input_path, PROCESSED_FOLDER)
+        
+        original_file = PROCESSED_FOLDER / session_id / 'original.mp3'
+        shutil.copy(str(input_path), str(original_file))
+        
+        # One key for the whole song: per-stem detection is meaningless for drums/bass
+        key = detect_key(original_file)
+        bpm = detect_bpm(original_file)
+        
+        return jsonify({
+            'success': True,
+            'session_id': session_id,
+            'key': key,
+            'bpm': round(bpm, 1),
+            'stems': STEM_NAMES
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 500

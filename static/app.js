@@ -1,15 +1,9 @@
 // Audio Processor Pro - Main JavaScript
 let fileId = null;
 let sessionId = null;
-let originalKey = null;
-let instrumentalOriginalKey = null;
-let vocalsOriginalKey = null;
-let currentOriginalSemitones = 0;
-let currentInstrumentalSemitones = 0;
-let currentVocalsSemitones = 0;
-let currentOriginalSpeed = 1.0;
-let currentInstrumentalSpeed = 1.0;
-let currentVocalsSpeed = 1.0;
+let trackKeys = {};       // trackType -> detected original key
+let trackSemitones = {};  // trackType -> current pitch shift
+let trackSpeeds = {};     // trackType -> current playback speed
 let currentOriginalBPM = null;
 let currentInstrumentalBPM = null;
 let currentVocalsBPM = null;
@@ -64,8 +58,9 @@ function clearTracks() {
     const trackSection = document.getElementById('trackSection');
     trackSection.innerHTML = '';
     trackSection.style.display = 'none';
-    currentOriginalSemitones = currentInstrumentalSemitones = currentVocalsSemitones = 0;
-    currentOriginalSpeed = currentInstrumentalSpeed = currentVocalsSpeed = 1.0;
+    trackKeys = {};
+    trackSemitones = {};
+    trackSpeeds = {};
 }
 
 async function handleFile(file) {
@@ -206,7 +201,7 @@ async function pitchShiftOnly() {
         if (data.success) {
             clearTracks();
             sessionId = data.session_id;
-            originalKey = data.key;
+            trackKeys.original = data.key;
             currentOriginalBPM = data.bpm;
             
             createTrackCard('original', data.key, data.bpm);
@@ -235,10 +230,10 @@ async function separateVocals() {
         if (data.success) {
             clearTracks();
             sessionId = data.session_id;
-            originalKey = data.original_key;
+            trackKeys.original = data.original_key;
             currentOriginalBPM = data.original_bpm;
-            instrumentalOriginalKey = data.instrumental_key;
-            vocalsOriginalKey = data.vocals_key;
+            trackKeys.instrumental = data.instrumental_key;
+            trackKeys.vocals = data.vocals_key;
             
             createTrackCard('original', data.original_key, data.original_bpm);
             createTrackCard('instrumental', data.instrumental_key);
@@ -253,18 +248,62 @@ async function separateVocals() {
     }
 }
 
+async function separateStems() {
+    showLoading('Separating into 6 instruments... This may take 3-5 minutes');
+    simulateProgress();
+    
+    try {
+        const response = await fetch('/separate-stems', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ file_id: fileId })
+        });
+        
+        const data = await response.json();
+        if (data.success) {
+            clearTracks();
+            sessionId = data.session_id;
+            currentOriginalBPM = data.bpm;
+            
+            // All stems share the song's key (per-stem detection is unreliable for drums/bass)
+            createTrackCard('original', data.key, data.bpm);
+            data.stems.forEach(stem => createTrackCard(stem, data.key));
+            hideLoading();
+        } else {
+            throw new Error(data.error || 'Unknown error');
+        }
+    } catch (error) {
+        alert('Separation failed: ' + error.message);
+        hideLoading();
+    }
+}
+
 function createTrackCard(trackType, key, bpm = null) {
     const icons = {
         'original': '🎵',
         'instrumental': '🎸',
-        'vocals': '🎤'
+        'vocals': '🎤',
+        'drums': '🥁',
+        'bass': '🎸',
+        'guitar': '🎸',
+        'piano': '🎹',
+        'other': '🎼'
     };
     
     const titles = {
         'original': 'Original Track',
         'instrumental': 'Instrumental',
-        'vocals': 'Vocals'
+        'vocals': 'Vocals',
+        'drums': 'Drums',
+        'bass': 'Bass',
+        'guitar': 'Guitar',
+        'piano': 'Piano',
+        'other': 'Other (synths, strings, etc.)'
     };
+    
+    trackKeys[trackType] = key;
+    trackSemitones[trackType] = 0;
+    trackSpeeds[trackType] = 1.0;
     
     const trackHTML = `
         <div class="track-card" id="${trackType}Track">
@@ -389,11 +428,9 @@ function setupSliders(trackType) {
     pitchSlider.addEventListener('input', (e) => {
         const semitones = parseInt(e.target.value);
         
-        if (trackType === 'original') currentOriginalSemitones = semitones;
-        else if (trackType === 'instrumental') currentInstrumentalSemitones = semitones;
-        else currentVocalsSemitones = semitones;
+        trackSemitones[trackType] = semitones;
         
-        document.getElementById(`${trackType}Semitone`).textContent = 
+        document.getElementById(`${trackType}Semitone`).textContent =
             semitones > 0 ? `+${semitones}` : semitones;
         
         clearTimeout(pitchTimeout);
@@ -405,9 +442,7 @@ function setupSliders(trackType) {
     speedSlider.addEventListener('input', (e) => {
         const speed = parseFloat(e.target.value);
         
-        if (trackType === 'original') currentOriginalSpeed = speed;
-        else if (trackType === 'instrumental') currentInstrumentalSpeed = speed;
-        else currentVocalsSpeed = speed;
+        trackSpeeds[trackType] = speed;
         
         document.getElementById(`${trackType}Speed`).textContent = speed.toFixed(2) + 'x';
         
@@ -470,20 +505,13 @@ async function pitchShift(trackType, semitones) {
 }
 
 function setTargetKey(trackType, targetPos) {
-    let originalKeyValue;
-    if (trackType === 'original') originalKeyValue = originalKey;
-    else if (trackType === 'instrumental') originalKeyValue = instrumentalOriginalKey;
-    else originalKeyValue = vocalsOriginalKey;
-
-    const originalIndex = keys.indexOf(originalKeyValue);
+    const originalIndex = keys.indexOf(trackKeys[trackType]);
     const semitones = targetPos - originalIndex;
 
     const slider = document.getElementById(`${trackType}Slider`);
     slider.value = semitones;
     
-    if (trackType === 'original') currentOriginalSemitones = semitones;
-    else if (trackType === 'instrumental') currentInstrumentalSemitones = semitones;
-    else currentVocalsSemitones = semitones;
+    trackSemitones[trackType] = semitones;
 
     document.getElementById(`${trackType}Semitone`).textContent = 
         semitones > 0 ? `+${semitones}` : semitones;
@@ -581,22 +609,9 @@ function selectFormat(button, format) {
 }
 
 function downloadTrack(trackType) {
-    let semitones, speed;
-    if (trackType === 'original') {
-        semitones = currentOriginalSemitones;
-        speed = currentOriginalSpeed;
-    } else if (trackType === 'instrumental') {
-        semitones = currentInstrumentalSemitones;
-        speed = currentInstrumentalSpeed;
-    } else {
-        semitones = currentVocalsSemitones;
-        speed = currentVocalsSpeed;
-    }
-    
-    let originalKeyValue;
-    if (trackType === 'original') originalKeyValue = originalKey;
-    else if (trackType === 'instrumental') originalKeyValue = instrumentalOriginalKey;
-    else originalKeyValue = vocalsOriginalKey;
+    const semitones = trackSemitones[trackType] || 0;
+    const speed = trackSpeeds[trackType] || 1.0;
+    const originalKeyValue = trackKeys[trackType];
     
     // Build a descriptive file name: <song>[_instrumental|_vocals][_key_X][_speed_Nx]
     let name = songName;
