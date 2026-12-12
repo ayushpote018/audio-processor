@@ -2,7 +2,8 @@
 
 ## One-time setup (on the user's computer)
 
-1. Install **Python 3.9 or newer** from https://www.python.org/downloads/
+1. Install **Python 3.12** from https://www.python.org/downloads/ (3.9 to 3.13 work;
+   **3.14 is NOT supported yet**: PyTorch has no build for it. A newer Python can stay installed alongside.)
    - Windows: tick **"Add python.exe to PATH"** in the installer.
 2. On GitHub, click **Code → Download ZIP**, then unzip it somewhere permanent
    (e.g. Documents). Do NOT `git clone`: a `.git` folder disables in-app updates.
