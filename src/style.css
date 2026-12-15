@@ -654,14 +654,47 @@ kbd {
 .scales div {
   width: 100%;
 }
+.target,
 .notes {
-  margin-top: 5px;
+  min-width: 0;
+}
+.note-picker {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 5px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 5px;
+  align-items: start;
+}
+.notes {
+  display: flex;
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.notes .octave {
+  flex: 0 0 max(100%, 528px);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 3px 4px;
+}
+.octave span {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  text-align: center;
+  font-size: 12px;
+  position: sticky;
+  left: 0;
+  max-width: 100%;
+  width: fit-content;
+  justify-self: center;
 }
 .tools .notes button {
   padding: 9px 0;
+}
+.notes button:focus-visible {
+  outline-offset: -3px;
 }
 .adjust input {
   flex: 1;
@@ -671,9 +704,6 @@ kbd {
   min-width: 98px;
 }
 @media (max-width: 850px) {
-  .notes {
-    grid-template-columns: repeat(6, 1fr);
-  }
   .tools .scales {
     grid-template-columns: 1fr;
   }

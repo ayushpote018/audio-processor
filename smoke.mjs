@@ -37,7 +37,18 @@ try {
   await click("Listen to original");
   await click("Return to mix");
   await page.getByLabel("Song Sa").selectOption("0");
-  await click("C♯");
+  assert.equal(await page.locator(".notes button").count(), 36);
+  assert.equal(await page.getByLabel("Semitones").count(), 0);
+  for (const octave of ["Lower", "Upper", "Middle"]) {
+    await click(octave + " C");
+    assert.equal(
+      await page
+        .locator(".notes [aria-pressed=true]")
+        .getAttribute("aria-label"),
+      octave + " C",
+    );
+  }
+  await click("Middle C♯");
   await page.getByLabel("Speed").press("ArrowLeft");
   await click("Save mix");
   const [pending] = await Promise.all([
@@ -102,7 +113,7 @@ try {
   await click("Undo");
   await waitForAudio();
   await checkLength(4);
-  await click("Raise pitch");
+  await click("Middle A♯");
   await page.getByLabel("Speed").press("ArrowLeft");
   await click("Save mix");
   await page

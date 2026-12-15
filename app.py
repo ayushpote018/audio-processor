@@ -147,7 +147,7 @@ def status(key: UUID):
 
 class Edit(BaseModel):
     cuts: list[Cut] = Field(default_factory=list, max_length=100)
-    pitch: int = Field(0, ge=-12, le=12)
+    pitch: int = Field(0, ge=-23, le=23)
     speed: float = Field(1, ge=0.5, le=2)
 
 
@@ -170,8 +170,11 @@ def edit(key: UUID, settings: Edit):
     target = folder / version
     target.mkdir()
     rate = round(44100 * 2 ** (settings.pitch / 12))
-    tempo = (settings.speed * 44100 / rate) ** 0.5
-    filters = f"asetrate={rate},aresample=44100,atempo={tempo},atempo={tempo}"
+    # Keep each tempo stage between 0.5 and 2 even at the outer octave limits.
+    ratio = settings.speed * 44100 / rate
+    stages = 2 if 0.25 <= ratio <= 4 else 3
+    tempo = ratio ** (1 / stages)
+    filters = f"asetrate={rate},aresample=44100" + f",atempo={tempo}" * stages
     try:
         frames = sf.info(folder / "original.wav").frames
         for name in tracks:

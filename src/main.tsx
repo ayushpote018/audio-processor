@@ -1,5 +1,5 @@
 import { estimateSa } from "./tonic";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AudioLines,
@@ -17,8 +17,8 @@ import {
   Sun,
   Moon,
   Volume2,
-  Minus,
-  Plus,
+  ChevronLeft,
+  ChevronRight,
   LoaderCircle,
   Headphones,
   Check,
@@ -29,6 +29,90 @@ import { Player } from "./player";
 import "./style.css";
 
 const notes = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const octaves = ["Lower", "Middle", "Upper"];
+
+function TargetSa({
+  sa,
+  pitch,
+  onSelect,
+}: {
+  sa: number;
+  pitch: number;
+  onSelect: (pitch: number) => void;
+}) {
+  const strip = useRef<HTMLDivElement>(null);
+  const selected = sa < 0 ? -1 : 12 + sa + pitch;
+  useLayoutEffect(() => {
+    const row = strip.current!;
+    const reveal = () => {
+      const note = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!note) {
+        row.scrollLeft = (row.scrollWidth - row.clientWidth) / 2;
+        return;
+      }
+      const left = note.offsetLeft;
+      if (
+        left < row.scrollLeft ||
+        left + note.offsetWidth > row.scrollLeft + row.clientWidth
+      ) {
+        row.scrollLeft = (Math.floor(selected / 12) * row.scrollWidth) / 3;
+        if (
+          left < row.scrollLeft ||
+          left + note.offsetWidth > row.scrollLeft + row.clientWidth
+        )
+          row.scrollLeft = left - (row.clientWidth - note.offsetWidth) / 2;
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [selected]);
+
+  function scroll(direction: number) {
+    const row = strip.current!;
+    row.scrollBy({
+      left: direction * Math.min(row.clientWidth, row.scrollWidth / 3),
+      behavior: "smooth",
+    });
+  }
+
+  return (
+    <div className="target">
+      Target Sa
+      <div className="note-picker">
+        <button aria-label="Scroll to lower notes" onClick={() => scroll(-1)}>
+          <ChevronLeft />
+        </button>
+        <div ref={strip} className="notes" role="group" aria-label="Target Sa">
+          {octaves.map((octave, group) => (
+            <div className="octave" key={octave}>
+              <span>{octave}</span>
+              {notes.map((note, i) => {
+                const position = group * 12 + i;
+                return (
+                  <button
+                    key={note}
+                    disabled={sa < 0}
+                    aria-label={octave + " " + note}
+                    aria-pressed={selected === position}
+                    onClick={() => onSelect(position - 12 - sa)}
+                  >
+                    {note}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <button aria-label="Scroll to higher notes" onClick={() => scroll(1)}>
+          <ChevronRight />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const choices = [
   [2, "Karaoke", "Vocals and instrumental backing.", Mic2],
   [4, "Four stems", "Vocals, drums, bass and other instruments.", Layers],
@@ -189,7 +273,9 @@ function App() {
     try {
       const r = await fetch("/api/update/apply", { method: "POST" });
       if (!r.ok)
-        throw Error((await r.json().catch(() => null))?.detail || "Update failed.");
+        throw Error(
+          (await r.json().catch(() => null))?.detail || "Update failed.",
+        );
     } catch (e) {
       setUpdating("");
       setError(e instanceof Error ? e.message : "Update failed.");
@@ -980,50 +1066,7 @@ function App() {
                     </>
                   )}
                 </div>
-                <div>
-                  Target Sa
-                  <div className="notes" role="group" aria-label="Target Sa">
-                    {notes.map((n, i) => (
-                      <button
-                        key={n}
-                        disabled={sa < 0}
-                        aria-pressed={sa >= 0 && (sa + pitch + 12) % 12 === i}
-                        onClick={() => setPitch(((i - sa + 18) % 12) - 6)}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="row adjust">
-                <span>Semitones</span>
-                <input
-                  aria-label="Semitones"
-                  type="range"
-                  min={-12}
-                  max={12}
-                  value={pitch}
-                  onChange={(e) => setPitch(+e.target.value)}
-                />
-                <div className="row">
-                  <button
-                    aria-label="Lower pitch"
-                    disabled={pitch <= -12}
-                    onClick={() => setPitch(pitch - 1)}
-                  >
-                    <Minus />
-                  </button>
-                  {pitch > 0 ? "+" : ""}
-                  {pitch}
-                  <button
-                    aria-label="Raise pitch"
-                    disabled={pitch >= 12}
-                    onClick={() => setPitch(pitch + 1)}
-                  >
-                    <Plus />
-                  </button>
-                </div>
+                <TargetSa sa={sa} pitch={pitch} onSelect={setPitch} />
               </div>
               <div className="row adjust">
                 <span>Speed · {speed}×</span>
