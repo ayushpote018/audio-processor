@@ -114,12 +114,12 @@ function TargetSa({
 }
 
 const choices = [
-  [2, "Karaoke", "Vocals and instrumental backing.", Mic2],
-  [4, "Four stems", "Vocals, drums, bass and other instruments.", Layers],
+  [2, "Karaoke", "Separate vocals from the backing track.", Mic2],
+  [4, "Four stems", "Separate vocals, drums, bass and other instruments.", Layers],
   [
     6,
     "Six stems",
-    "Vocals, drums, bass, guitar, piano and other.",
+    "Separate vocals, drums, bass, guitar, piano and other instruments.",
     SlidersHorizontal,
   ],
   [
