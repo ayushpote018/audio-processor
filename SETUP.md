@@ -16,7 +16,7 @@
 4. The first launch takes several minutes: it creates a private `venv` and
    downloads ~2 GB of libraries (internet required). The browser opens by
    itself at http://localhost:5555 when ready.
-5. The first "Separate Vocals" downloads the Demucs model (~80 MB) once.
+5. The first separation downloads the Demucs model (~80 MB) once.
    After that everything works offline. Separation is slow on computers
    without a GPU (a few minutes per song).
 
@@ -31,5 +31,7 @@ Daily use: double-click the launcher. Close its window to quit.
    reloads the page. If `requirements.txt` changed, the launcher reinstalls
    dependencies automatically on restart.
 
-Her `uploads/` and `processed/` folders are preserved on update; files older
-than 7 days are deleted automatically at startup.
+**If you change anything in `src/`**, run `npm run build` and commit `dist-studio/`
+too. She has no Node, so the update ZIP must contain the built frontend.
+
+Songs are held in a temporary folder and cleared when the app closes.

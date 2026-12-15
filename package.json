@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && vite build --base=/beta/ --outDir dist-studio"
+    "build": "tsc --noEmit && vite build --base=/ --outDir dist-studio"
   },
   "dependencies": {
     "@types/react": "^19.3.3",

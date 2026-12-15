@@ -743,3 +743,15 @@ header .exportbar select {
 .wave i {
   z-index: 2;
 }
+aside.update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #4a3f1c;
+  color: #ffe9a8;
+}
+[data-theme="light"] aside.update {
+  background: #fff3cd;
+  color: #664d03;
+}

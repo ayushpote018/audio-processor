@@ -15,6 +15,16 @@ venv/
 bin/
 *.egg-info/
 
+# Frontend tooling (dist-studio/ is the built app and MUST stay committed:
+# customers update from a ZIP and have no Node)
+node_modules/
+dist/
+tone.wav
+mix.*
+*.png
+pending.wav
+stem.wav
+
 # IDE
 .vscode/
 .idea/

@@ -60,7 +60,7 @@ const cutTime = (t: number) => {
   const tenths = Math.round(t * 10);
   return clock(tenths / 10) + "." + (tenths % 10);
 };
-const api = "/beta/api/songs/";
+const api = "/api/songs/";
 async function request(url: string, options?: RequestInit) {
   const r = await fetch(url, options);
   if (!r.ok)
@@ -172,6 +172,43 @@ type Mix = {
 };
 function App() {
   const [player] = useState(() => new Player());
+  const [version, setVersion] = useState(""),
+    [latest, setLatest] = useState(""),
+    [updating, setUpdating] = useState("");
+  useEffect(() => {
+    fetch("/api/update/check")
+      .then((r) => r.json())
+      .then((d) => {
+        setVersion(d.current || "");
+        if (d.update_available) setLatest(d.latest);
+      })
+      .catch(() => {});
+  }, []);
+  async function applyUpdate() {
+    setUpdating("Installing update, restarting… this can take a few minutes.");
+    try {
+      const r = await fetch("/api/update/apply", { method: "POST" });
+      if (!r.ok)
+        throw Error((await r.json().catch(() => null))?.detail || "Update failed.");
+    } catch (e) {
+      setUpdating("");
+      setError(e instanceof Error ? e.message : "Update failed.");
+      return;
+    }
+    // The server exits and the launcher restarts it. Reload once it is back.
+    let wentDown = false;
+    const poll = setInterval(async () => {
+      try {
+        await fetch("/api/version", { cache: "no-store" });
+        if (wentDown) {
+          clearInterval(poll);
+          location.reload();
+        }
+      } catch {
+        wentDown = true;
+      }
+    }, 2000);
+  }
   const [mode, setMode] = useState(2),
     [file, setFile] = useState<File>(),
     [url, setUrl] = useState("");
@@ -261,7 +298,7 @@ function App() {
     run("Uploading song", async () => {
       const { id } = await request(api + mode, {
         method: "POST",
-        headers: { "X-Studio": "beta" },
+        headers: { "X-Studio": "sur" },
         body: file,
       });
       const path = api + id;
@@ -516,7 +553,7 @@ function App() {
           <strong>
             <AudioLines /> Sur
           </strong>
-          <small>BETA</small>
+          {version && <small>v{version}</small>}
         </div>
         <div>
           <span>
@@ -552,6 +589,20 @@ function App() {
           </div>
         )}
       </header>
+      {latest && !updating && (
+        <aside className="update" role="status">
+          Update available: v{latest} (you have v{version}){" "}
+          <button className="primary" onClick={applyUpdate}>
+            Update now
+          </button>
+        </aside>
+      )}
+      {updating && (
+        <div className="overlay" role="status">
+          <LoaderCircle />
+          {updating}
+        </div>
+      )}
       {error && (
         <aside role="alert">
           {error} <button onClick={() => setError("")}>Dismiss</button>

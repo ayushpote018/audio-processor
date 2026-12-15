@@ -1,9 +1,0 @@
-dist/
-node_modules/
-tone.wav
-mix.*
-*.png
-
-dist-studio/
-pending.wav
-stem.wav

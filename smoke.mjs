@@ -8,7 +8,7 @@ try {
   page.on("response", (r) => {
     if (!r.ok()) console.log(r.status(), r.url());
   });
-  const url = "http://127.0.0.1:5557/beta/";
+  const url = "http://127.0.0.1:5557/";
   await page.goto(url);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
