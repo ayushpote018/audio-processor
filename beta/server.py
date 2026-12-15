@@ -27,6 +27,7 @@ root = Path(storage.name)
 pool = ThreadPoolExecutor(max_workers=1)
 slots = threading.BoundedSemaphore(3)
 jobs = {}
+MAX_MINUTES = 10
 modes = {
     1: [],
     2: ["vocals", "instrumental"],
@@ -44,10 +45,10 @@ def process(folder, mode, state):
     try:
         state["stage"] = "Preparing audio"
         original = folder / "original.wav"
-        ffmpeg("-i", folder / "input", "-map", "0:a:0", "-t", "361", "-ar", "44100",
+        ffmpeg("-i", folder / "input", "-map", "0:a:0", "-t", str(MAX_MINUTES * 60 + 1), "-ar", "44100",
                "-ac", "2", "-c:a", "pcm_f32le", original)
-        if not 0 < sf.info(original).duration <= 360:
-            state["stage"] = "Use a song up to 6 minutes long."
+        if not 0 < sf.info(original).duration <= MAX_MINUTES * 60:
+            state["stage"] = f"Use a song up to {MAX_MINUTES} minutes long."
             return
         if mode != 1:
             state["stage"] = "Separating stems"

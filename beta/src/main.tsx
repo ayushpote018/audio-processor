@@ -609,7 +609,7 @@ function App() {
               <span>
                 {file ? "Choose a different file" : "or browse files"}
               </span>
-              <p>MP3, WAV, FLAC, M4A, OGG · Up to 100 MB / 6 min</p>
+              <p>MP3, WAV, FLAC, M4A, OGG · Up to 100 MB / 10 min</p>
             </button>
             <input
               hidden
